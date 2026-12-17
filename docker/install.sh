@@ -16,10 +16,6 @@
 
 declare -i false=0 true=1
 
-# This script installs the ssc_pm_lexus package using the access id and secret key as arguments
-# These tokens are required to run the script
-token=""
-
 while [[ $# -gt 0 ]]; do
       arg="$1"
       case $arg in
@@ -37,9 +33,7 @@ while [[ $# -gt 0 ]]; do
                   build_ros2_pkgs="$true"
                   shift
                 ;;
-            *) ##Arguments for ssc_pm_lexus
-                token="$1"
-                shift
+            *)
                 shift
                 ;;
       esac
@@ -72,14 +66,22 @@ if [[ $build_ros1_pkgs -eq 1 ]]; then
 
 elif [[ $build_ros2_pkgs -eq 1 ]]; then
 
-    if [ -z $token ];
-        then
-            echo "No argument provided for token for ROS2 build, this script needs to be run with <TOKEN>"
-            exit 1
+    set +x
+    secret=/run/secrets/GH_PAT
+    if [[ ! -r "$secret" || ! -s "$secret" ]]; then
+        echo "ROS2 requires a readable, nonempty GH_PAT BuildKit secret" >&2
+        exit 1
     fi
     cd ~
     source /opt/ros/humble/install/setup.bash
-    git clone https://$token@github.com/usdot-fhwa-stol/CARMASensitive.git --branch develop
+    private_dir=$(mktemp -d /tmp/ssc-private/clone.XXXXXXXX) || exit 1
+    trap 'rm -rf -- "$private_dir"' EXIT
+    auth=$(printf 'x-access-token:%s' "$(<"$secret")" | base64 -w0) || exit 1
+    SSC_AUTH="Authorization: Basic $auth" GIT_TERMINAL_PROMPT=0 \
+        git --config-env=http.https://github.com/.extraHeader=SSC_AUTH \
+        clone --quiet --depth 1 --branch develop \
+        https://github.com/usdot-fhwa-stol/CARMASensitive.git "$private_dir" || exit 1
+    unset auth
 
     sudo sh -c 'echo "deb [trusted=yes] https://s3.amazonaws.com/autonomoustuff-repo/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/autonomoustuff-public.list'
     sudo apt-add-repository -y ppa:astuff/kvaser-linux
@@ -99,9 +101,17 @@ elif [[ $build_ros2_pkgs -eq 1 ]]; then
         ros-humble-message-filters \
         apt-utils
 
-    cd CARMASensitive
-    sudo dpkg -i ros-humble-ssc-joystick_2004.0.0-0jammy_amd64.deb
-    sudo dpkg -i ros-humble-ssc-pm-lexus_1.1.0-0jammy_amd64.deb
+    sudo dpkg -i "$private_dir"/ros-humble-ssc-joystick_2004.0.0-0jammy_amd64.deb || {
+        echo "Failed to install ros-humble-ssc-joystick" >&2
+        exit 1
+    }
+    sudo dpkg -i "$private_dir"/ros-humble-ssc-pm-lexus_1.1.0-0jammy_amd64.deb || {
+        echo "Failed to install ros-humble-ssc-pm-lexus" >&2
+        exit 1
+    }
+
+    rm -rf -- "$private_dir" || exit 1
+    trap - EXIT
 
     # Build ssc_interface_wrapper_ros2
     cd ~/workspace_ros2

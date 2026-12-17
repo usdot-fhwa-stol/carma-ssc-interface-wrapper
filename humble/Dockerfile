@@ -18,9 +18,6 @@ FROM ${DOCKER_ORG}/carma-base:${DOCKER_TAG} as base_image
 FROM base_image as source-code
 ARG GIT_BRANCH=develop
 
-# Install astuff ros2 ssc_pm using tokens as arguments
-ARG TOKEN="NULL"
-
 # ROS2 checkout deps
 RUN mkdir -p ~/workspace_ros2/src
 
@@ -30,7 +27,9 @@ RUN chmod -R u+x ~/workspace_ros2/src/docker/
 RUN ~/workspace_ros2/src/docker/checkout.bash -ros2 -b ${GIT_BRANCH}
 
 #Build ros2 pkgs
-RUN ~/workspace_ros2/src/docker/install.sh -ros2 ${TOKEN}
+RUN --mount=type=secret,id=GH_PAT,required=true,uid=1000 \
+    --mount=type=tmpfs,target=/tmp/ssc-private \
+    ~/workspace_ros2/src/docker/install.sh -ros2
 
 
 ARG BUILD_DATE="NULL"
