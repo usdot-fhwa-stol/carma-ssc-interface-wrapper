@@ -10,5 +10,3 @@ jobs:
     with:
       file: ./noetic/Dockerfile
       tag_name_suffix: noetic
-    secrets:
-      GH_PAT: ${{ secrets.GH_PAT }}
