@@ -24,7 +24,7 @@ echo ""
 echo "##### $IMAGE Docker Image Build Script #####"
 echo ""
 
-token=""
+secret_args=()
 build_ros1_pkgs="$false"
 build_ros2_pkgs="$false"
 dockerfile_dir=""
@@ -64,8 +64,7 @@ while [[ $# -gt 0 ]]; do
             COMPONENT_VERSION_STRING=develop
             shift
             ;;
-        *) ##Arguments for ssc_pm_lexus
-            token="$1"
+        *)
             shift
             ;;
     esac
@@ -78,18 +77,17 @@ fi
 echo "Building docker image for $IMAGE version: $COMPONENT_VERSION_STRING"
 echo "Final image name: $USERNAME/$IMAGE:$COMPONENT_VERSION_STRING"
 
-# Get arguments for ssc_pm_lexus
-
-
 if [[ $build_ros1_pkgs -eq 1 ]]; then
     cd ../noetic
     echo "======= ROS1 build selected ========"
 elif [[ $build_ros2_pkgs -eq 1 ]]; then
     cd ../humble
-    if [ -z $token ]; then
-        echo "No argument provided for token for ROS2 build, this script needs to be run with <TOKEN>"
+    set +x
+    if [[ -z "${GH_PAT:-}" ]]; then
+        echo "Set GH_PAT in the environment for the ROS2 build" >&2
         exit 1
     fi
+    secret_args=(--secret id=GH_PAT,env=GH_PAT)
     echo "======= ROS2 build selected ========"
 fi
 
@@ -99,13 +97,13 @@ if [[ $COMPONENT_VERSION_STRING = "develop" ]]; then
         --build-arg VERSION="$COMPONENT_VERSION_STRING" \
         --build-arg VCS_REF=`git rev-parse --short HEAD` \
         --build-arg BUILD_DATE=`date -u +”%Y-%m-%dT%H:%M:%SZ”` \
-        --build-arg TOKEN=$token ../
+        "${secret_args[@]}" ../ || exit 1
 else
     docker build --network=host -f Dockerfile -t $USERNAME/$IMAGE:$COMPONENT_VERSION_STRING \
         --build-arg VERSION="$COMPONENT_VERSION_STRING" \
         --build-arg VCS_REF=`git rev-parse --short HEAD` \
         --build-arg BUILD_DATE=`date -u +”%Y-%m-%dT%H:%M:%SZ”` \
-        --build-arg TOKEN=$token ../
+        "${secret_args[@]}" ../ || exit 1
 fi
 
 TAGS=()

@@ -6,9 +6,9 @@ on:
 
 jobs:
   docker:
-    uses: usdot-fhwa-stol/actions/.github/workflows/docker.yml@main
+    uses: usdot-fhwa-stol/actions/.github/workflows/docker.yml@e9c54336993a23ce13a5832c2a1cb0dc5f0b74c5
     with:
       file: ./humble/Dockerfile
       tag_name_suffix: humble
     secrets:
-      GH_PAT: ${{ secrets.GH_PAT }}
+      GH_PAT: ${{ secrets.SSC_CARMASENSITIVE_READ_TOKEN }}
